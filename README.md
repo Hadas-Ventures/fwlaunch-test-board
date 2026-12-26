@@ -1,0 +1,120 @@
+# Test board
+
+A complete Zephyr app for a bare ESP32-C3 SuperMini that uses every part of the [fwlaunch SDK](https://github.com/Hadas-Ventures/fwlaunch-sdk). Hadas Ventures uses it to test [fwlaunch.com](https://fwlaunch.com) end to end, and it is a working start for your own firmware. Its commands, flags and events are in [`definition.json`](definition.json).
+
+| What | How |
+|---|---|
+| Flags | The blue light follows `led_pattern` (blink, breathe or off), `blink_period_ms` and `led_brightness_pct`. `temperature_offset_c` corrects the chip's thermometer |
+| Experiments | Any flag. `rare_event_one_in` is the one to try: it changes how often the rare event comes |
+| Events | `RareEvent`, with a chance of 1 in `rare_event_one_in` every 5 seconds. `Heartbeat` every minute, with uptime, free memory and temperature. `ButtonPressed` when you let go of BOOT |
+| Commands | `Blink` (public) blinks the light. `SendRareEvent` sends the rare event now |
+| Logs and crashes | Every `PW_LOG` line reaches the platform. `fw crash` on the console makes a crash report |
+| Updates | Signed releases, in stages, with test devices first. MCUboot switches back if new firmware fails |
+
+## The console
+
+Open the board's USB serial port, for example with `west espressif monitor` or `picocom /dev/ttyACM0`. Every 5 seconds it prints the flags:
+
+```
+[00:01:05.012,000] <inf> board: flags: rare_event_one_in=20 blink_period_ms=1000 led_brightness_pct=30 led_pattern=blink temperature_offset_c=0.00
+```
+
+The value a board shows is the one it uses, also when an experiment chose it. The board does not know the variant's name: the portal does.
+
+Type `fw` and Tab:
+
+| Command | Does |
+|---|---|
+| `fw status` | Version, device ID, connection, Wi-Fi signal, temperature, and how many rare events so far |
+| `fw flags` | The flags now |
+| `fw event` | Sends the rare event now |
+| `fw blink [times]` | Blinks the light, 3 times unless you say |
+| `fw crash [assert\|fault\|hang]` | Crashes on purpose. `assert` stops with a message, `fault` writes where there is no memory, and `hang` freezes until the watchdog restarts it. Each ends in a crash report with the logs before it |
+
+## Get the code
+
+It is laid out like any product's firmware: `app/` is the firmware, and `manifest/west.yml`
+fetches the rest into `third_party/`: Zephyr, and the product's code from fwlaunch.com, which
+brings the [fwlaunch SDK](https://github.com/Hadas-Ventures/fwlaunch-sdk) at the version that code
+was made for.
+
+The product's code is a private git repository on fwlaunch.com. Git signs in with an API key of
+the product that may read the SDK: make one under **CI access**, keep it in a file, and tell git
+where it is:
+
+```sh
+git config --global credential.https://api.fwlaunch.com.helper \
+  '!f() { echo username=key; echo "password=$(cat ~/fwlaunch-keys/sdk)"; }; f'
+```
+
+Then, with [west](https://docs.zephyrproject.org/latest/develop/west/install.html) and the
+[Zephyr SDK](https://docs.zephyrproject.org/latest/develop/toolchains/zephyr_sdk.html) installed:
+
+```sh
+git clone https://github.com/Hadas-Ventures/fwlaunch-test-board
+cd fwlaunch-test-board
+west init -l manifest
+west update
+west blobs fetch hal_espressif
+pip install -r third_party/zephyr/scripts/requirements.txt
+```
+
+The manifest names Hadas Ventures' own product, so `west update` needs one of its keys. For
+yours, see below.
+
+## Make it yours
+
+1. At [app.fwlaunch.com](https://app.fwlaunch.com), make a product and paste `definition.json`
+   as its service definition, or describe your own. Turn on flags, analytics, experiments and
+   crash reports.
+2. In `manifest/west.yml`, change the `test_board-fwlaunch` project to the address and version
+   on your product's **SDK** page, then run `west update`. If you changed the definition, change
+   `app/src/main.cc` to match: the generated header's names follow the product's package.
+3. Each change to the product makes a new version of its repository: v2, v3 and so on. Move
+   `revision` forward when you want it. Builds in CI should fetch from a copy you keep, not from
+   fwlaunch.com every time.
+4. Make a release key: `node third_party/fwlaunch/test_board/tools/fwlaunch.mjs keygen --out release.pem`.
+   Add `release.pub.pem` under the product's signing keys, and keep `release.pem` private and
+   backed up.
+
+## Build
+
+```sh
+west build -b esp32c3_supermini --sysbuild -d build/1.0.0 app
+west build -b esp32c3_supermini --sysbuild -d build/1.1.0 app -- -DCONFIG_MCUBOOT_IMGTOOL_SIGN_VERSION='"1.1.0"'
+```
+
+The version comes from `app/VERSION`, or from the setting as in the second line. The light
+blinks as many times as the middle number of the version when it starts, so 1.1.0 blinks once
+and 1.2.0 twice.
+
+## Set up a board
+
+Each board needs its own identity, written to the `factory` partition in the layout of [`app/src/factory.h`](app/src/factory.h): a device certificate, which `node third_party/fwlaunch/test_board/tools/fwlaunch.mjs provision` gets from the platform with a factory API key, its private key, the platform's and your public keys, the gateway's address, and the Wi-Fi to join. Then flash MCUboot and the firmware as `build/1.0.0/app/zephyr/flasher_args.json` lists. Hadas Ventures does this with its own board tool. A public one is coming; ask us if you need it sooner.
+
+The firmware trusts the public certificate authorities in [`app/src/roots.cc`](app/src/roots.cc): those of fwlaunch.com and of Google Cloud Storage, where firmware is downloaded from. A board whose factory data names its own authority uses that instead.
+
+## Release a version
+
+```sh
+fwlaunch="node third_party/fwlaunch/test_board/tools/fwlaunch.mjs"
+build=build/1.1.0/app/zephyr
+$fwlaunch pack $build/test_board.fwlaunch.json --product <product ID> \
+  --sign-with release.pem --out test-board-1.1.0.fwlaunch
+FWLAUNCH_API=https://api.fwlaunch.com FWLAUNCH_API_KEY=<developer key> \
+  $fwlaunch upload test-board-1.1.0.fwlaunch --product <product ID> --notes "What changed"
+```
+
+Signing happens on your computer: the private key never leaves it. The platform checks the bundle, gives it to test devices straight away, and waits for someone to approve it in the portal. Then it goes out in stages, and pauses by itself if boards crash.
+
+## How it uses the SDK
+
+- **`manifest/west.yml`** brings the SDK and the product's code as Zephyr modules. **`app/CMakeLists.txt`** links `test_board_sdk`, the library made from the definition, and **`app/prj.conf`** turns the SDK on with `CONFIG_FWLAUNCH=y`.
+- **`app/src/main.cc`** calls `fwlaunch::zephyr::Init()` with the board's identity from its factory data, registers the command service, and calls `fwlaunch::Start()`. Flags are read with `fwlaunch::flags::Use()`, which also tells the platform that an experiment's value was really used. Events go out with `fwlaunch::events::Log()`.
+- **Logs:** `PW_LOG_INFO` lines are tokenized by Pigweed and sent to the platform, which turns them back into text. Zephyr's `LOG_INF` lines are for the console.
+- **`app/src/shell.cc`** adds the `fw` commands to Zephyr's shell.
+- **`app/src/factory.cc`, `network.cc`, `watchdog.cc` and `light.cc`** read the identity, join Wi-Fi and keep the time, restart a frozen board, and drive the light.
+
+## License
+
+Apache 2.0: see [LICENSE](LICENSE).

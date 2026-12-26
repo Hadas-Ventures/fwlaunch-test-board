@@ -1,0 +1,19 @@
+source "Kconfig.zephyr"
+
+menu "Test board"
+
+config TEST_BOARD_WIFI_MAX_TX_POWER
+	int "Highest Wi-Fi transmit power, in quarters of a dBm, or 0 for the chip's own"
+	depends on WIFI_ESP32
+	range 0 84
+	default 0
+
+config TEST_BOARD_CONSOLE_EVERY_SECONDS
+	int "Print the flags on the console this often, and roll for the rare event"
+	default 5
+
+config TEST_BOARD_HEARTBEAT_SECONDS
+	int "Send a Heartbeat event this often"
+	default 60
+
+endmenu

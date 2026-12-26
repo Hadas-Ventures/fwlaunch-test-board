@@ -1,0 +1,4 @@
+# Fetched by west update.
+/third_party/
+/.west/
+build/

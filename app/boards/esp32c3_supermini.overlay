@@ -1,0 +1,46 @@
+/* Where the factory writes what differs between boards. */
+#include "factory.overlay"
+
+/* The blue light on pin 8 shows the blind's position. */
+#include <zephyr/dt-bindings/pwm/pwm.h>
+
+/ {
+	aliases {
+		pwm-led0 = &position_light;
+	};
+
+	pwmleds {
+		compatible = "pwm-leds";
+
+		position_light: position_light {
+			pwms = <&ledc0 0 PWM_USEC(200) PWM_POLARITY_INVERTED>;
+		};
+	};
+};
+
+&pinctrl {
+	ledc0_default: ledc0_default {
+		group1 {
+			pinmux = <LEDC_CH0_GPIO8>;
+			output-enable;
+		};
+	};
+};
+
+&ledc0 {
+	pinctrl-0 = <&ledc0_default>;
+	pinctrl-names = "default";
+	status = "okay";
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	channel0@0 {
+		reg = <0x0>;
+		timer = <0>;
+	};
+};
+
+/* The chip's own thermometer. */
+&coretemp {
+	status = "okay";
+};

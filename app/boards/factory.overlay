@@ -1,0 +1,10 @@
+/* Where the factory writes what differs between devices: see src/factory.h. */
+&flash0 {
+	partitions {
+		factory_partition: partition@3e0000 {
+			compatible = "zephyr,mapped-partition";
+			label = "factory";
+			reg = <0x3e0000 DT_SIZE_K(8)>;
+		};
+	};
+};

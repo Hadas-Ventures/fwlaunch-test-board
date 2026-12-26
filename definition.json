@@ -1,0 +1,29 @@
+{
+  "package": "hadas_ventures_ltd.test_board",
+  "name": "TestBoard",
+  "commands": [
+    { "name": "Blink", "field": { "name": "times", "type": "uint32", "min": 1, "max": 20 }, "public": true },
+    { "name": "SendRareEvent", "field": { "name": "count", "type": "uint32", "min": 1, "max": 10 }, "public": false }
+  ],
+  "flags": [
+    { "name": "rare_event_one_in", "number": 1, "type": "uint32", "default": 20, "min": 1, "max": 1000000 },
+    { "name": "blink_period_ms", "number": 2, "type": "uint32", "default": 1000, "min": 100, "max": 10000 },
+    { "name": "led_brightness_pct", "number": 3, "type": "uint32", "default": 30, "min": 0, "max": 100 },
+    { "name": "led_pattern", "number": 4, "type": "enum", "default": 0, "values": ["blink", "breathe", "off"] },
+    { "name": "temperature_offset_c", "number": 5, "type": "float", "default": 0, "min": -5, "max": 5 }
+  ],
+  "events": [
+    { "name": "RareEvent", "fields": [
+      { "name": "one_in", "number": 1, "type": "uint32" },
+      { "name": "rolls", "number": 2, "type": "uint32" }
+    ] },
+    { "name": "Heartbeat", "fields": [
+      { "name": "uptime_s", "number": 1, "type": "uint32" },
+      { "name": "free_heap_bytes", "number": 2, "type": "uint32" },
+      { "name": "temperature_dc", "number": 3, "type": "uint32" }
+    ] },
+    { "name": "ButtonPressed", "fields": [
+      { "name": "held_ms", "number": 1, "type": "uint32" }
+    ] }
+  ]
+}

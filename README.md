@@ -82,7 +82,7 @@ yours, see below.
 3. Each change to the product makes a new version of its repository: v2, v3 and so on. Move
    `revision` forward when you want it. Builds in CI should fetch from a copy you keep, not from
    fwlaunch.com every time.
-4. Make a release key: `node third_party/fwlaunch/test_board/tools/fwlaunch.mjs keygen --out release.pem`.
+4. Make a release key: `west fwlaunch keygen --out release.pem`.
    Add `release.pub.pem` under the product's signing keys, and keep `release.pem` private and
    backed up.
 
@@ -114,14 +114,15 @@ certificates as boards, and put it in `.env`, which git ignores:
 FWLAUNCH_DEVICE_CERTIFICATE_KEY=fwlaunch_...
 ```
 
-Then, with esptool from the Zephyr environment:
+Then, in the Zephyr environment, which has esptool:
 
 ```sh
-node --env-file=.env third_party/fwlaunch/test_board/tools/fwlaunch.mjs factory \
-  /dev/ttyACM0 /dev/ttyACM1 \
-  --product <product ID> --revision B --brand-key release.pub.pem \
-  --firmware build/1.0.0/app/zephyr
+west fwlaunch factory /dev/ttyACM0 /dev/ttyACM1 -d build/1.0.0 \
+  --revision B --brand-key release.pub.pem
 ```
+
+`west fwlaunch` reads `.env`, takes the product's ID from its repository, and finds the firmware
+in the build folder: `build/` unless `-d` names another. `west fwlaunch help` lists the rest.
 
 It prints each board's device ID. Mark one as a test device in the portal, so it gets new
 releases first. Then open each board's console and give it your Wi-Fi:
@@ -135,13 +136,9 @@ The firmware trusts the public certificate authorities in [`app/src/roots.cc`](a
 ## Release a version
 
 ```sh
-fwlaunch="node third_party/fwlaunch/test_board/tools/fwlaunch.mjs"
-build=build/1.1.0/app/zephyr
-$fwlaunch pack $build/test_board.fwlaunch.json --product <product ID> \
-  --sign-with release.pem --out test-board-1.1.0.fwlaunch
-# FWLAUNCH_DEVELOPER_UPLOAD_KEY in .env: a key that may upload to test devices.
-node --env-file=.env third_party/fwlaunch/test_board/tools/fwlaunch.mjs \
-  upload test-board-1.1.0.fwlaunch --product <product ID> --notes "What changed"
+west fwlaunch pack -d build/1.1.0 --sign-with release.pem --out test-board-1.1.0.fwlaunch
+# With FWLAUNCH_DEVELOPER_UPLOAD_KEY in .env: a key that may upload to test devices.
+west fwlaunch upload test-board-1.1.0.fwlaunch --notes "What changed"
 ```
 
 Signing happens on your computer: the private key never leaves it. The platform checks the bundle, gives it to test devices straight away, and waits for someone to approve it in the portal. Then it goes out in stages, and pauses by itself if boards crash.

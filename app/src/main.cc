@@ -27,7 +27,7 @@
 #include "test_board.fwlaunch.h"
 #include "test_board.rpc.pb.h"
 // The board: its identity, network, watchdog and light
-#include "factory.h"
+#include "fwlaunch_zephyr/factory.h"
 #include "light.h"
 #include "network.h"
 #include "watchdog.h"
@@ -100,10 +100,11 @@ class Board : public TestBoard {
   void PrintStatus() const override {
     const int32_t dc = TemperatureDc();
     LOG_INF(
-        "version %s, device %.*s, %s, Wi-Fi %d dBm, up %u s, %d.%d C, rare events %u in %u "
+        "version %s, device %.*s, %s, Wi-Fi %.*s %d dBm, up %u s, %d.%d C, rare events %u in %u "
         "rolls",
         kVersion, static_cast<int>(device_id_.size()), device_id_.data(),
-        fwlaunch::Connected() ? "connected" : "not connected", static_cast<int>(SignalDbm()),
+        fwlaunch::Connected() ? "connected" : "not connected",
+        static_cast<int>(WifiName().size()), WifiName().data(), static_cast<int>(SignalDbm()),
         static_cast<unsigned>(k_uptime_get() / 1000), static_cast<int>(dc / 10),
         static_cast<int>(std::abs(dc % 10)), static_cast<unsigned>(rare_events_),
         static_cast<unsigned>(rolls_));
@@ -265,24 +266,17 @@ Service service;
 void Main() {
   printk("[test_board] started %s\n", kVersion);
   StartWatchdog();
-  const Factory& factory = LoadFactory();
-  // Boards set up for this computer's platform carry its certificate authority. Those set up
+  // Written by `fwlaunch factory`. Without it the board cannot say who it is.
+  const fwlaunch::zephyr::Factory* factory = fwlaunch::zephyr::ReadFactory();
+  if (factory == nullptr) {
+    printk("[test_board] No factory data. Set the board up with: fwlaunch factory\n");
+    PW_CRASH("No factory data");
+  }
+  // A board set up for a computer's own platform names its certificate authority. Those set up
   // for fwlaunch.com do not, and use the public ones.
-  const std::string_view roots =
-      factory.ca[0] != '\0' ? std::string_view(factory.ca) : PublicRoots();
-  PW_CHECK(fwlaunch::zephyr::Init({
-      .device_id = factory.device_id,
-      .certificate_pem = factory.certificate,
-      .private_key_pem = factory.private_key,
-      .platform_key = factory.platform_key,
-      .brand_key = factory.brand_key,
-      .gateway_host = factory.gateway_host,
-      .gateway_ca_pem = roots,
-      .download_ca_pem = roots,
-      .product_id = factory.product_id,
-      .revision = factory.revision,
-      .signal_dbm = SignalDbm,
-  }));
+  fwlaunch::zephyr::Config config = fwlaunch::zephyr::ConfigFrom(*factory, PublicRoots());
+  config.signal_dbm = SignalDbm;
+  PW_CHECK(fwlaunch::zephyr::Init(config));
   fwlaunch::RegisterService(service);
   PW_CHECK_OK(fwlaunch::Start({
       // Passes once the board runs. A failed self-test puts the old firmware back.
@@ -290,8 +284,8 @@ void Main() {
       .health_interval_ms = 30'000,
       .max_retry_ms = 10'000,
   }));
-  board.Start(factory.device_id);
-  StartNetwork(factory);
+  board.Start(factory->device_id);
+  StartNetwork(factory->time_server);
   SetTestBoard(board);
 }
 

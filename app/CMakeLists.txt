@@ -6,7 +6,7 @@ find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(test_board)
 
 target_sources(app PRIVATE
-  src/factory.cc src/light.cc src/main.cc src/network.cc src/roots.cc src/shell.cc src/watchdog.cc)
+  src/light.cc src/main.cc src/network.cc src/roots.cc src/shell.cc src/watchdog.cc)
 target_link_libraries(app PRIVATE test_board_sdk pw_assert.check pw_log)
 
 # What goes where in flash, for the tools that set boards up.

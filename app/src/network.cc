@@ -3,11 +3,13 @@
 #include <cstring>
 
 #include <zephyr/kernel.h>
+#include <zephyr/sys/printk.h>
 #include <zephyr/net/dhcpv4.h>
 #include <zephyr/net/net_if.h>
 #include <zephyr/net/net_mgmt.h>
 #include <zephyr/net/sntp.h>
 #include <zephyr/net/wifi_mgmt.h>
+#include <zephyr/settings/settings.h>
 #include <zephyr/sys/clock.h>
 
 #if CONFIG_TEST_BOARD_WIFI_MAX_TX_POWER > 0
@@ -16,6 +18,15 @@
 
 namespace {
 
+// The board's owner sets these on the console, and they stay across restarts and updates.
+constexpr char kNameKey[] = "board/wifi/name";
+constexpr char kPasswordKey[] = "board/wifi/password";
+
+// With room for the zero at the end.
+char name[WIFI_SSID_MAX_LEN + 1];
+char password[WIFI_PSK_MAX_LEN + 1];
+
+K_MUTEX_DEFINE(lock);
 wifi_connect_req_params wifi{};
 net_mgmt_event_callback wifi_events;
 
@@ -23,9 +34,22 @@ void Join(k_work*);
 K_WORK_DELAYABLE_DEFINE(join, Join);
 
 void Join(k_work*) {
-  if (net_mgmt(NET_REQUEST_WIFI_CONNECT, net_if_get_wifi_sta(), &wifi, sizeof(wifi)) != 0) {
-    k_work_schedule(&join, K_SECONDS(2));
+  k_mutex_lock(&lock, K_FOREVER);
+  if (name[0] == '\0') {
+    k_mutex_unlock(&lock);
+    return;
   }
+  wifi.ssid = reinterpret_cast<const uint8_t*>(name);
+  wifi.ssid_length = static_cast<uint8_t>(std::strlen(name));
+  wifi.psk = reinterpret_cast<const uint8_t*>(password);
+  wifi.psk_length = static_cast<uint8_t>(std::strlen(password));
+  wifi.security = wifi.psk_length > 0 ? WIFI_SECURITY_TYPE_PSK : WIFI_SECURITY_TYPE_NONE;
+  wifi.channel = WIFI_CHANNEL_ANY;
+  wifi.band = WIFI_FREQ_BAND_2_4_GHZ;
+  wifi.mfp = WIFI_MFP_OPTIONAL;
+  const int result = net_mgmt(NET_REQUEST_WIFI_CONNECT, net_if_get_wifi_sta(), &wifi, sizeof(wifi));
+  k_mutex_unlock(&lock);
+  if (result != 0) k_work_schedule(&join, K_SECONDS(2));
 #if CONFIG_TEST_BOARD_WIFI_MAX_TX_POWER > 0
   esp_wifi_set_max_tx_power(CONFIG_TEST_BOARD_WIFI_MAX_TX_POWER);
 #endif
@@ -40,21 +64,9 @@ void OnWifi(net_mgmt_event_callback* event, uint64_t kind, net_if* interface) {
   }
 }
 
-void Connect(const Factory& factory) {
-  // Wi-Fi names and passwords may fill these completely, but the factory adds a zero.
-  wifi.ssid = reinterpret_cast<const uint8_t*>(factory.wifi_name);
-  wifi.ssid_length = static_cast<uint8_t>(std::strlen(factory.wifi_name));
-  wifi.psk = reinterpret_cast<const uint8_t*>(factory.wifi_password);
-  wifi.psk_length = static_cast<uint8_t>(std::strlen(factory.wifi_password));
-  wifi.security = wifi.psk_length > 0 ? WIFI_SECURITY_TYPE_PSK : WIFI_SECURITY_TYPE_NONE;
-  wifi.channel = WIFI_CHANNEL_ANY;
-  wifi.band = WIFI_FREQ_BAND_2_4_GHZ;
-  wifi.mfp = WIFI_MFP_OPTIONAL;
-  net_mgmt_init_event_callback(&wifi_events, OnWifi,
-                               NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT);
-  net_mgmt_add_event_callback(&wifi_events);
-  net_dhcpv4_start(net_if_get_wifi_sta());
-  k_work_schedule(&join, K_NO_WAIT);
+void Leave() {
+  k_work_cancel_delayable(&join);
+  net_mgmt(NET_REQUEST_WIFI_DISCONNECT, net_if_get_wifi_sta(), nullptr, 0);
 }
 
 // Updates and commands need the time.
@@ -86,9 +98,51 @@ int32_t SignalDbm() {
   return 0;
 }
 
-void StartNetwork(const Factory& factory) {
-  Connect(factory);
+bool SetWifi(std::string_view new_name, std::string_view new_password) {
+  if (new_name.empty() || new_name.size() >= sizeof(name) || new_password.size() >= sizeof(password) ||
+      (!new_password.empty() && new_password.size() < 8)) {
+    return false;
+  }
+  Leave();
+  k_mutex_lock(&lock, K_FOREVER);
+  std::memset(name, 0, sizeof(name));
+  std::memset(password, 0, sizeof(password));
+  new_name.copy(name, new_name.size());
+  new_password.copy(password, new_password.size());
+  const bool saved = settings_save_one(kNameKey, name, new_name.size()) == 0 &&
+                     settings_save_one(kPasswordKey, password, new_password.size()) == 0;
+  k_mutex_unlock(&lock);
+  k_work_schedule(&join, K_NO_WAIT);
+  return saved;
+}
+
+void ForgetWifi() {
+  Leave();
+  k_mutex_lock(&lock, K_FOREVER);
+  std::memset(name, 0, sizeof(name));
+  std::memset(password, 0, sizeof(password));
+  settings_delete(kNameKey);
+  settings_delete(kPasswordKey);
+  k_mutex_unlock(&lock);
+}
+
+std::string_view WifiName() { return name; }
+
+void StartNetwork(const char* time_server) {
+  // Each fits with a zero to spare, which stays.
+  settings_load_one(kNameKey, name, sizeof(name) - 1);
+  settings_load_one(kPasswordKey, password, sizeof(password) - 1);
+  net_mgmt_init_event_callback(&wifi_events, OnWifi,
+                               NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT);
+  net_mgmt_add_event_callback(&wifi_events);
+  net_dhcpv4_start(net_if_get_wifi_sta());
+  if (name[0] == '\0') {
+    // On the console only: it is for whoever has the board in hand.
+    printk("[test_board] No Wi-Fi yet. Type: fw wifi join \"<name>\" \"<password>\"\n");
+  } else {
+    k_work_schedule(&join, K_NO_WAIT);
+  }
   k_thread_create(&time_thread, time_stack, K_THREAD_STACK_SIZEOF(time_stack), KeepTime,
-                  const_cast<char*>(factory.time_server), nullptr, nullptr, 12, 0, K_NO_WAIT);
+                  const_cast<char*>(time_server), nullptr, nullptr, 12, 0, K_NO_WAIT);
   k_thread_name_set(&time_thread, "time");
 }

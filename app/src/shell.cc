@@ -5,10 +5,12 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <string_view>
 
 // Google Pigweed
 #define PW_LOG_MODULE_NAME "SHELL"
 #include "board.h"
+#include "network.h"
 #include "pw_assert/check.h"
 #include "pw_log/log.h"
 
@@ -68,6 +70,40 @@ int Crash(const shell* sh, size_t argc, char** argv) {
   return -EINVAL;
 }
 
+// Quote a name or password with spaces in it: fw wifi join "My network" "my password".
+int WifiJoin(const shell* sh, size_t argc, char** argv) {
+  const std::string_view password = argc > 2 ? argv[2] : "";
+  if (!SetWifi(argv[1], password)) {
+    shell_error(sh, "Give a name of up to 32 letters, and a password of 8 to 64, or none.");
+    return -EINVAL;
+  }
+  shell_print(sh, "Saved. Joining %s. fw status shows when it is connected.", argv[1]);
+  return 0;
+}
+
+int WifiForget(const shell* sh, size_t, char**) {
+  ForgetWifi();
+  shell_print(sh, "Forgot the Wi-Fi.");
+  return 0;
+}
+
+int Wifi(const shell* sh, size_t, char**) {
+  const std::string_view name = WifiName();
+  if (name.empty()) {
+    shell_print(sh, "No Wi-Fi yet. Type: fw wifi join \"<name>\" \"<password>\"");
+  } else {
+    shell_print(sh, "%.*s, %d dBm", static_cast<int>(name.size()), name.data(),
+                static_cast<int>(SignalDbm()));
+  }
+  return 0;
+}
+
+SHELL_STATIC_SUBCMD_SET_CREATE(
+    wifi_commands,
+    SHELL_CMD_ARG(join, NULL, "Save a Wi-Fi and join it: <name> [password].", WifiJoin, 2, 1),
+    SHELL_CMD(forget, NULL, "Leave the Wi-Fi, and forget it.", WifiForget),
+    SHELL_SUBCMD_SET_END);
+
 SHELL_STATIC_SUBCMD_SET_CREATE(
     fw_commands,
     SHELL_CMD(status, NULL, "Version, device ID, connection, Wi-Fi signal and temperature.",
@@ -75,6 +111,7 @@ SHELL_STATIC_SUBCMD_SET_CREATE(
     SHELL_CMD(flags, NULL, "Each flag's value now. An experiment's variant shows as its value.",
               Flags),
     SHELL_CMD(event, NULL, "Send the rare event now.", Event),
+    SHELL_CMD(wifi, &wifi_commands, "The Wi-Fi this board joins.", Wifi),
     SHELL_CMD_ARG(blink, NULL, "Blink the light [times, 1 to 20].", Blink, 1, 1),
     SHELL_CMD_ARG(crash, NULL,
                   "Crash on purpose: assert (the default), fault, or hang for the watchdog.", Crash,

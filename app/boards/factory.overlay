@@ -1,4 +1,4 @@
-/* Where the factory writes what differs between devices: see src/factory.h. */
+/* Where the factory writes what differs between devices: see fwlaunch_zephyr/factory.h in the SDK. */
 &flash0 {
 	partitions {
 		factory_partition: partition@3e0000 {

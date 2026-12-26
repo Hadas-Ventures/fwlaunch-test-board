@@ -25,7 +25,10 @@ Type `fw` and Tab:
 
 | Command | Does |
 |---|---|
-| `fw status` | Version, device ID, connection, Wi-Fi signal, temperature, and how many rare events so far |
+| `fw status` | Version, device ID, connection, Wi-Fi name and signal, temperature, and how many rare events so far |
+| `fw wifi join "<name>" "<password>"` | Saves the Wi-Fi to join, and joins it. Leave out the password for an open network. The board remembers it across restarts and updates |
+| `fw wifi` | The saved Wi-Fi and its signal |
+| `fw wifi forget` | Leaves the Wi-Fi and forgets it |
 | `fw flags` | The flags now |
 | `fw event` | Sends the rare event now |
 | `fw blink [times]` | Blinks the light, 3 times unless you say |
@@ -96,7 +99,36 @@ and 1.2.0 twice.
 
 ## Set up a board
 
-Each board needs its own identity, written to the `factory` partition in the layout of [`app/src/factory.h`](app/src/factory.h): a device certificate, which `node third_party/fwlaunch/test_board/tools/fwlaunch.mjs provision` gets from the platform with a factory API key, its private key, the platform's and your public keys, the gateway's address, and the Wi-Fi to join. Then flash MCUboot and the firmware as `build/1.0.0/app/zephyr/flasher_args.json` lists. Hadas Ventures does this with its own board tool. A public one is coming; ask us if you need it sooner.
+A board needs its own identity before it can connect: a private key that only it has, and a
+certificate for that key from fwlaunch.com. The release tool does what a factory station does,
+for one board after another. For each serial port it makes the board's key, gets its certificate
+with a factory API key, writes the factory data in the SDK's layout
+([`fwlaunch_zephyr/factory.h`](https://github.com/Hadas-Ventures/fwlaunch-sdk/blob/main/ports/zephyr/public/fwlaunch_zephyr/factory.h)),
+and flashes the board with MCUboot and the firmware. That erases the board first.
+
+Make a factory key under **CI access** ("Request device certificates"), with as many
+certificates as boards, and put it in `.env`, which git ignores:
+
+```sh
+# .env
+FWLAUNCH_DEVICE_CERTIFICATE_KEY=fwlaunch_...
+```
+
+Then, with esptool from the Zephyr environment:
+
+```sh
+node --env-file=.env third_party/fwlaunch/test_board/tools/fwlaunch.mjs factory \
+  /dev/ttyACM0 /dev/ttyACM1 \
+  --product <product ID> --revision B --brand-key release.pub.pem \
+  --firmware build/1.0.0/app/zephyr
+```
+
+It prints each board's device ID. Mark one as a test device in the portal, so it gets new
+releases first. Then open each board's console and give it your Wi-Fi:
+
+```
+fw wifi join "My network" "my password"
+```
 
 The firmware trusts the public certificate authorities in [`app/src/roots.cc`](app/src/roots.cc): those of fwlaunch.com and of Google Cloud Storage, where firmware is downloaded from. A board whose factory data names its own authority uses that instead.
 
@@ -107,8 +139,9 @@ fwlaunch="node third_party/fwlaunch/test_board/tools/fwlaunch.mjs"
 build=build/1.1.0/app/zephyr
 $fwlaunch pack $build/test_board.fwlaunch.json --product <product ID> \
   --sign-with release.pem --out test-board-1.1.0.fwlaunch
-FWLAUNCH_API=https://api.fwlaunch.com FWLAUNCH_API_KEY=<developer key> \
-  $fwlaunch upload test-board-1.1.0.fwlaunch --product <product ID> --notes "What changed"
+# FWLAUNCH_DEVELOPER_UPLOAD_KEY in .env: a key that may upload to test devices.
+node --env-file=.env third_party/fwlaunch/test_board/tools/fwlaunch.mjs \
+  upload test-board-1.1.0.fwlaunch --product <product ID> --notes "What changed"
 ```
 
 Signing happens on your computer: the private key never leaves it. The platform checks the bundle, gives it to test devices straight away, and waits for someone to approve it in the portal. Then it goes out in stages, and pauses by itself if boards crash.
@@ -116,10 +149,10 @@ Signing happens on your computer: the private key never leaves it. The platform 
 ## How it uses the SDK
 
 - **`manifest/west.yml`** brings the SDK and the product's code as Zephyr modules. **`app/CMakeLists.txt`** links `test_board_sdk`, the library made from the definition, and **`app/prj.conf`** turns the SDK on with `CONFIG_FWLAUNCH=y`.
-- **`app/src/main.cc`** calls `fwlaunch::zephyr::Init()` with the board's identity from its factory data, registers the command service, and calls `fwlaunch::Start()`. Flags are read with `fwlaunch::flags::Use()`, which also tells the platform that an experiment's value was really used. Events go out with `fwlaunch::events::Log()`.
+- **`app/src/main.cc`** reads the board's identity with `fwlaunch::zephyr::ReadFactory()`, calls `fwlaunch::zephyr::Init()` with it, registers the command service, and calls `fwlaunch::Start()`. Flags are read with `fwlaunch::flags::Use()`, which also tells the platform that an experiment's value was really used. Events go out with `fwlaunch::events::Log()`.
 - **Logs:** `PW_LOG_INFO` lines are tokenized by Pigweed and sent to the platform, which turns them back into text. Zephyr's `LOG_INF` lines are for the console.
 - **`app/src/shell.cc`** adds the `fw` commands to Zephyr's shell.
-- **`app/src/factory.cc`, `network.cc`, `watchdog.cc` and `light.cc`** read the identity, join Wi-Fi and keep the time, restart a frozen board, and drive the light.
+- **`app/src/network.cc`, `watchdog.cc` and `light.cc`** join the saved Wi-Fi and keep the time, restart a frozen board, and drive the light.
 
 ## License
 

@@ -39,13 +39,19 @@ brings the [fwlaunch SDK](https://github.com/Hadas-Ventures/fwlaunch-sdk) at the
 was made for.
 
 The product's code is a private git repository on fwlaunch.com. Git signs in with an API key of
-the product that may read the SDK: make one under **CI access**, keep it in a file, and tell git
-where it is:
+the product that may read the SDK: make one under **CI access**, and keep it in a file outside
+any repository, named after the product: `~/fwlaunch-keys/sdk-<product ID>`. Then tell git to
+look there, once:
 
 ```sh
-git config --global credential.https://api.fwlaunch.com.helper \
-  '!f() { echo username=key; echo "password=$(cat ~/fwlaunch-keys/sdk)"; }; f'
+git config --global credential.https://api.fwlaunch.com.useHttpPath true
+git config --global credential.https://api.fwlaunch.com.helper '!f() { [ "$1" = get ] || exit 0;
+  id=$(sed -n "s|^path=git/\(.*\)\.git.*|\1|p"); k=~/fwlaunch-keys/sdk-$id;
+  [ -f "$k" ] || k=~/fwlaunch-keys/sdk; echo username=key; echo "password=$(cat "$k")"; }; f'
 ```
+
+Git then answers each product's repository with that product's key, and any other with
+`~/fwlaunch-keys/sdk`.
 
 Then, with [west](https://docs.zephyrproject.org/latest/develop/west/install.html) and the
 [Zephyr SDK](https://docs.zephyrproject.org/latest/develop/toolchains/zephyr_sdk.html) installed:

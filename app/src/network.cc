@@ -1,10 +1,10 @@
 #include "network.h"
 
+#include <cerrno>
 #include <cstring>
 
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
-#include <zephyr/net/dhcpv4.h>
 #include <zephyr/net/net_if.h>
 #include <zephyr/net/net_mgmt.h>
 #include <zephyr/net/sntp.h>
@@ -33,9 +33,17 @@ net_mgmt_event_callback wifi_events;
 void Join(k_work*);
 K_WORK_DELAYABLE_DEFINE(join, Join);
 
+// Joining or already joined. Asking again would restart the connection, and with it DHCP,
+// so the board would never get an address.
+bool Busy() {
+  wifi_iface_status status{};
+  return net_mgmt(NET_REQUEST_WIFI_IFACE_STATUS, net_if_get_wifi_sta(), &status, sizeof(status)) == 0 &&
+         status.state >= WIFI_STATE_SCANNING;
+}
+
 void Join(k_work*) {
   k_mutex_lock(&lock, K_FOREVER);
-  if (name[0] == '\0') {
+  if (name[0] == '\0' || Busy()) {
     k_mutex_unlock(&lock);
     return;
   }
@@ -49,19 +57,24 @@ void Join(k_work*) {
   wifi.mfp = WIFI_MFP_OPTIONAL;
   const int result = net_mgmt(NET_REQUEST_WIFI_CONNECT, net_if_get_wifi_sta(), &wifi, sizeof(wifi));
   k_mutex_unlock(&lock);
-  if (result != 0) k_work_schedule(&join, K_SECONDS(2));
+  if (result != 0 && result != -EALREADY && result != -EINPROGRESS) {
+    k_work_schedule(&join, K_SECONDS(2));
+  }
 #if CONFIG_TEST_BOARD_WIFI_MAX_TX_POWER > 0
   esp_wifi_set_max_tx_power(CONFIG_TEST_BOARD_WIFI_MAX_TX_POWER);
 #endif
 }
 
-void OnWifi(net_mgmt_event_callback* event, uint64_t kind, net_if* interface) {
+// Joins again after losing the network or failing to join. Leave() cancels the retry, and
+// ForgetWifi() leaves no name to join. The Wi-Fi driver gets the address itself
+// (CONFIG_WIFI_STA_AUTO_DHCPV4), and reports success once it has one: restarting DHCP here
+// would start that over, again and again.
+void OnWifi(net_mgmt_event_callback* event, uint64_t kind, net_if*) {
   if (kind == NET_EVENT_WIFI_CONNECT_RESULT &&
       static_cast<const wifi_status*>(event->info)->status == 0) {
-    net_dhcpv4_restart(interface);
-  } else {
-    k_work_schedule(&join, K_SECONDS(2));
+    return;
   }
+  k_work_schedule(&join, K_SECONDS(5));
 }
 
 void Leave() {
@@ -135,7 +148,6 @@ void StartNetwork(const char* time_server) {
   net_mgmt_init_event_callback(&wifi_events, OnWifi,
                                NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT);
   net_mgmt_add_event_callback(&wifi_events);
-  net_dhcpv4_start(net_if_get_wifi_sta());
   if (name[0] == '\0') {
     // On the console only: it is for whoever has the board in hand.
     printk("[test_board] No Wi-Fi yet. Type: fw wifi join \"<name>\" \"<password>\"\n");

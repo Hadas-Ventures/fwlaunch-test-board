@@ -137,11 +137,14 @@ The firmware trusts the public certificate authorities in [`app/src/roots.cc`](a
 
 ```sh
 west fwlaunch pack -d build/1.1.0 --sign-with release.pem --out test-board-1.1.0.fwlaunch
-# With FWLAUNCH_DEVELOPER_UPLOAD_KEY in .env: a key that may upload to test devices.
+# With FWLAUNCH_DEVELOPER_UPLOAD_KEY in .env: an upload key.
 west fwlaunch upload test-board-1.1.0.fwlaunch --notes "What changed"
 ```
 
-Signing happens on your computer: the private key never leaves it. The platform checks the bundle, gives it to test devices straight away, and waits for someone to approve it in the portal. Then it goes out in stages, and pauses by itself if boards crash.
+Signing happens on your computer: the private key never leaves it. The platform checks the bundle, and no board gets it yet. Releasing takes two approvals in the portal:
+
+1. **Start on test devices.** The boards marked as test devices get it. A key or GitHub repository can do this step by itself, if it was set up to.
+2. **Approve the rollout**, once the test devices are running it. It then goes out to the other boards in stages, and pauses by itself if boards crash. Only a person can do this.
 
 ## How it uses the SDK
 

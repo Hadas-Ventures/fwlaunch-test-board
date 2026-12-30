@@ -28,7 +28,7 @@ manifest:
     # product: see README.md. For your own product, use the address on its SDK page.
     - name: test_board-fwlaunch
       url: https://api.fwlaunch.com/git/b87e5dc6-8819-4a91-9564-b8d91f064550.git
-      revision: v3
+      revision: v4
       path: fwlaunch/test_board
       import:
         path-prefix: third_party

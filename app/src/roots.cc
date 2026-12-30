@@ -1,10 +1,12 @@
 // The public certificate authorities of the hosted platform, so a board can check who it talks to.
-// Taken from Mozilla's list, as Python's certifi ships it.
+// Taken from Mozilla's list, as Python's certifi ships it. The platform and the download server
+// have their own lists: both connections are open during a download, and each keeps a copy of its
+// roots in mbedTLS's heap. With all of them for each, the heap runs out.
 #include "roots.h"
 
 namespace {
 // Several certificates, one after the other. Zephyr's TLS reads them all.
-constexpr char kRoots[] =
+constexpr char kPlatformRoots[] =
     // Sectigo Public Server Authentication Root R46: ZeroSSL, for fwlaunch.com now
     "-----BEGIN CERTIFICATE-----\n"
     "MIIFijCCA3KgAwIBAgIQdY39i658BwD6qSWn4cetFDANBgkqhkiG9w0BAQwFADBf\n"
@@ -120,6 +122,9 @@ constexpr char kRoots[] =
     "tL4ndQavEi51mI38AjEAi/V3bNTIZargCyzuFJ0nN6T5U6VR5CmD1/iQMVtCnwr1\n"
     "/q4AaOeMSQ+2b1tbFfLn\n"
     "-----END CERTIFICATE-----\n"
+    ;
+
+constexpr char kDownloadRoots[] =
     // GTS Root R1: Google Cloud Storage, where firmware is downloaded from
     "-----BEGIN CERTIFICATE-----\n"
     "MIIFVzCCAz+gAwIBAgINAgPlk28xsBNJiGuiFzANBgkqhkiG9w0BAQwFADBHMQsw\n"
@@ -169,4 +174,5 @@ constexpr char kRoots[] =
     ;
 }  // namespace
 
-std::string_view PublicRoots() { return kRoots; }
+std::string_view PlatformRoots() { return kPlatformRoots; }
+std::string_view DownloadRoots() { return kDownloadRoots; }

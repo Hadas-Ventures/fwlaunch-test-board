@@ -273,8 +273,9 @@ void Main() {
     PW_CRASH("No factory data");
   }
   // A board set up for a computer's own platform names its certificate authority. Those set up
-  // for fwlaunch.com do not, and use the public ones.
-  fwlaunch::zephyr::Config config = fwlaunch::zephyr::ConfigFrom(*factory, PublicRoots());
+  // for fwlaunch.com do not, and use the public ones: the platform's, and the download server's.
+  fwlaunch::zephyr::Config config =
+      fwlaunch::zephyr::ConfigFrom(*factory, PlatformRoots(), DownloadRoots());
   config.signal_dbm = SignalDbm;
   PW_CHECK(fwlaunch::zephyr::Init(config));
   fwlaunch::RegisterService(service);

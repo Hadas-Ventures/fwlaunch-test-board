@@ -146,6 +146,8 @@ fetches OpenThread. Then:
 west build -b esp32c6_devkitc/esp32c6/hpcore --sysbuild -d build/c6-1.0.0 app
 ```
 
+The same build is for a DevKitC and for the small SuperMini boards.
+
 It is the same product, with `esp32c6` as another kind of hardware. Set a board up as above, with
 `-d build/c6-1.0.0`. The console is the chip's own USB: on a DevKitC, the socket marked USB.
 
@@ -169,7 +171,7 @@ app can copy it from the phone, under **Settings > Connectivity > Thread** in Ho
 |---|---|
 | Flash | Laid out for 4 MB, which also works with more. An update cannot change the layout, so choose before you make many boards |
 | Button | GPIO 9, which is BOOT on a DevKitC |
-| Light | None. The DevKitC's light needs another driver. For a plain LED, add a `pwm-led0` alias, as `esp32c3_supermini.overlay` does |
+| Light | The plain light on GPIO 15 of an ESP32-C6 SuperMini. A DevKitC has only a colour light, which needs another driver |
 | Radio power | 10 dBm |
 
 ## Release a version

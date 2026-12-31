@@ -16,6 +16,47 @@
 	status = "okay";
 };
 
+/* The plain light of an ESP32-C6 SuperMini, on pin 15. It is on when the pin is high, unlike the
+ * ESP32-C3's. A DevKitC has nothing there. The colour light on pin 8 needs another driver.
+ */
+#include <zephyr/dt-bindings/pwm/pwm.h>
+
+/ {
+	aliases {
+		pwm-led0 = &board_light;
+	};
+
+	pwmleds {
+		compatible = "pwm-leds";
+
+		board_light: board_light {
+			pwms = <&ledc0 0 PWM_USEC(200) PWM_POLARITY_NORMAL>;
+		};
+	};
+};
+
+&pinctrl {
+	ledc0_default: ledc0_default {
+		group1 {
+			pinmux = <LEDC_CH0_GPIO15>;
+			output-enable;
+		};
+	};
+};
+
+&ledc0 {
+	pinctrl-0 = <&ledc0_default>;
+	pinctrl-names = "default";
+	status = "okay";
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	channel0@0 {
+		reg = <0x0>;
+		timer = <0>;
+	};
+};
+
 /* The chip's own thermometer. */
 &coretemp {
 	status = "okay";

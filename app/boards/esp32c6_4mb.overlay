@@ -1,0 +1,19 @@
+/* What goes where in flash, for the app and for MCUboot: they must agree. It is for 4 MB, the
+ * least that ESP32-C6 boards have, so it also works on boards with 8 or 16 MB. Every board of one
+ * kind must have the same layout for ever: an update cannot change it.
+ */
+/delete-node/ &boot_partition;
+/delete-node/ &sys_partition;
+/delete-node/ &slot0_partition;
+/delete-node/ &slot1_partition;
+/delete-node/ &slot0_lpcore_partition;
+/delete-node/ &slot1_lpcore_partition;
+/delete-node/ &storage_partition;
+/delete-node/ &coredump_partition;
+
+&flash0 {
+	reg = <0x0 DT_SIZE_M(4)>;
+	ranges = <0x0 0x0 DT_SIZE_M(4)>;
+};
+
+#include <espressif/partitions_0x0_default_4M.dtsi>

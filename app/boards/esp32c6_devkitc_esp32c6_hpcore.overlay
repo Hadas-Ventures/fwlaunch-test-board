@@ -1,0 +1,22 @@
+#include "esp32c6_4mb.overlay"
+/* Where the factory writes what differs between boards. */
+#include "factory.overlay"
+
+/* The console is the chip's own USB, as on the ESP32-C3: any board with a USB socket on the
+ * chip's USB pins has it. On a DevKitC it is the socket marked USB, not UART.
+ */
+/ {
+	chosen {
+		zephyr,console = &usb_serial;
+		zephyr,shell-uart = &usb_serial;
+	};
+};
+
+&usb_serial {
+	status = "okay";
+};
+
+/* The chip's own thermometer. */
+&coretemp {
+	status = "okay";
+};

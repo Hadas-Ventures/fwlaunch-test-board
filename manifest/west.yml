@@ -22,6 +22,8 @@ manifest:
           - mcuboot
           - cmsis_6
           - picolibc
+          # Only for boards that use Thread, such as the ESP32-C6.
+          - openthread
 
     # This product's code from fwlaunch.com: its commands, flags and events. Importing it brings
     # the fwlaunch SDK, at the version the code was made for. Git asks for an API key of the

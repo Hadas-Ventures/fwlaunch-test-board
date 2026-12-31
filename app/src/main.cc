@@ -1,6 +1,7 @@
-// Hadas Ventures' test board: a bare ESP32-C3 that uses every part of the SDK, so the platform
-// can be tested end to end. The light follows flags, a rare event fires with a chance a flag
-// sets, a heartbeat goes out every minute, and the console shows it all. See README.md.
+// Hadas Ventures' test board: a bare ESP32-C3 or ESP32-C6 that uses every part of the SDK, so
+// the platform can be tested end to end. The light follows flags, a rare event fires with a
+// chance a flag sets, a heartbeat goes out every minute, and the console shows it all. See
+// README.md.
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/sensor.h>
 #include <zephyr/kernel.h>
@@ -100,14 +101,14 @@ class Board : public TestBoard {
   void PrintStatus() const override {
     const int32_t dc = TemperatureDc();
     LOG_INF(
-        "version %s, device %.*s, %s, Wi-Fi %.*s %d dBm, up %u s, %d.%d C, rare events %u in %u "
+        "version %s, device %.*s, %s, %s %.*s %d dBm, up %u s, %d.%d C, rare events %u in %u "
         "rolls",
         kVersion, static_cast<int>(device_id_.size()), device_id_.data(),
         fwlaunch::Connected() ? "connected" : "not connected",
-        static_cast<int>(WifiName().size()), WifiName().data(), static_cast<int>(SignalDbm()),
-        static_cast<unsigned>(k_uptime_get() / 1000), static_cast<int>(dc / 10),
-        static_cast<int>(std::abs(dc % 10)), static_cast<unsigned>(rare_events_),
-        static_cast<unsigned>(rolls_));
+        kNetworkKind, static_cast<int>(NetworkName().size()), NetworkName().data(),
+        static_cast<int>(SignalDbm()), static_cast<unsigned>(k_uptime_get() / 1000),
+        static_cast<int>(dc / 10), static_cast<int>(std::abs(dc % 10)),
+        static_cast<unsigned>(rare_events_), static_cast<unsigned>(rolls_));
   }
 
   void SendRareEvent() override {

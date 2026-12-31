@@ -1,6 +1,6 @@
 # Test board
 
-A complete Zephyr app for a bare ESP32-C3 SuperMini that uses every part of the [fwlaunch SDK](https://github.com/Hadas-Ventures/fwlaunch-sdk). Hadas Ventures uses it to test [fwlaunch.com](https://fwlaunch.com) end to end, and it is a working start for your own firmware. Its commands, flags and events are in [`definition.json`](definition.json).
+A complete Zephyr app for a bare ESP32-C3 SuperMini that uses every part of the [fwlaunch SDK](https://github.com/Hadas-Ventures/fwlaunch-sdk). It also builds for an ESP32-C6, which connects [over Thread](#thread-on-an-esp32-c6) instead of Wi-Fi. Hadas Ventures uses it to test [fwlaunch.com](https://fwlaunch.com) end to end, and it is a working start for your own firmware. Its commands, flags and events are in [`definition.json`](definition.json).
 
 | What | How |
 |---|---|
@@ -25,10 +25,13 @@ Type `fw` and Tab:
 
 | Command | Does |
 |---|---|
-| `fw status` | Version, device ID, connection, Wi-Fi name and signal, temperature, and how many rare events so far |
+| `fw status` | Version, device ID, connection, network name and signal, temperature, and how many rare events so far |
 | `fw wifi join "<name>" "<password>"` | Saves the Wi-Fi to join, and joins it. Leave out the password for an open network. The board remembers it across restarts and updates |
 | `fw wifi` | The saved Wi-Fi and its signal |
 | `fw wifi forget` | Leaves the Wi-Fi and forgets it |
+| `fw thread join <dataset>` | On an ESP32-C6, in place of `fw wifi`. Saves the Thread network to join, and joins it |
+| `fw thread` | The saved Thread network, its signal, and what the board can reach through it |
+| `fw thread forget` | Leaves the Thread network and forgets it |
 | `fw flags` | The flags now |
 | `fw event` | Sends the rare event now |
 | `fw blink [times]` | Blinks the light, 3 times unless you say |
@@ -133,6 +136,42 @@ fw wifi join "My network" "my password"
 
 The firmware trusts the public certificate authorities in [`app/src/roots.cc`](app/src/roots.cc): those of fwlaunch.com and of Google Cloud Storage, where firmware is downloaded from. A board whose factory data names its own authority uses that instead.
 
+## Thread on an ESP32-C6
+
+This part builds, but has not run on a real board yet. It needs a version of the SDK that has
+`CONFIG_FWLAUNCH_OPENTHREAD`. After you update `manifest/west.yml`, run `west update`, which
+fetches OpenThread. Then:
+
+```sh
+west build -b esp32c6_devkitc/esp32c6/hpcore --sysbuild -d build/c6-1.0.0 app
+```
+
+It is the same product, with `esp32c6` as another kind of hardware. Set a board up as above, with
+`-d build/c6-1.0.0`. The console is the chip's own USB: on a DevKitC, the socket marked USB.
+
+**What the home needs:** a Thread border router with NAT64, because Thread has only IPv6 and
+fwlaunch.com has only IPv4. Border routers with Thread 1.4 must have it. `fw thread` says whether
+yours does:
+
+```
+My home, child, -54 dBm
+IPv4 servers through NAT64: yes. IPv6 to the internet: no. DNS in the border router: yes.
+```
+
+**The dataset** is the network's name, channel and key, in hex. Anyone who has it can join the
+network, so treat it as a password. The OpenThread Border Router prints it with
+`ot-ctl dataset active -x`. For a network made by a Google border router, Home Assistant's Android
+app can copy it from the phone, under **Settings > Connectivity > Thread** in Home Assistant.
+
+**The board's model** matters for these, all in `app/boards/esp32c6_*`:
+
+| Part | Now |
+|---|---|
+| Flash | Laid out for 4 MB, which also works with more. An update cannot change the layout, so choose before you make many boards |
+| Button | GPIO 9, which is BOOT on a DevKitC |
+| Light | None. The DevKitC's light needs another driver. For a plain LED, add a `pwm-led0` alias, as `esp32c3_supermini.overlay` does |
+| Radio power | 10 dBm |
+
 ## Release a version
 
 ```sh
@@ -152,7 +191,7 @@ Signing happens on your computer: the private key never leaves it. The platform 
 - **`app/src/main.cc`** reads the board's identity with `fwlaunch::zephyr::ReadFactory()`, calls `fwlaunch::zephyr::Init()` with it, registers the command service, and calls `fwlaunch::Start()`. Flags are read with `fwlaunch::flags::Use()`, which also tells the platform that an experiment's value was really used. Events go out with `fwlaunch::events::Log()`.
 - **Logs:** `PW_LOG_INFO` lines are tokenized by Pigweed and sent to the platform, which turns them back into text. Zephyr's `LOG_INF` lines are for the console.
 - **`app/src/shell.cc`** adds the `fw` commands to Zephyr's shell.
-- **`app/src/network.cc`, `watchdog.cc` and `light.cc`** join the saved Wi-Fi and keep the time, restart a frozen board, and drive the light.
+- **`app/src/wifi.cc` or `thread.cc`** joins the saved network. **`network.cc`, `watchdog.cc` and `light.cc`** keep the time, restart a frozen board, and drive the light.
 
 ## License
 

@@ -138,9 +138,8 @@ The firmware trusts the public certificate authorities in [`app/src/roots.cc`](a
 
 ## Thread on an ESP32-C6
 
-This part builds, but has not run on a real board yet. It needs a version of the SDK that has
-`CONFIG_FWLAUNCH_OPENTHREAD`. After you update `manifest/west.yml`, run `west update`, which
-fetches OpenThread. Then:
+It runs on ESP32-C6 SuperMini boards, through the Thread border router of a Google Nest. After you
+update `manifest/west.yml`, run `west update`, which fetches OpenThread. Then:
 
 ```sh
 west build -b esp32c6_devkitc/esp32c6/hpcore --sysbuild -d build/c6-1.0.0 app

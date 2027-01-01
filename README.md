@@ -177,6 +177,8 @@ app can copy it from the phone, under **Settings > Connectivity > Thread** in Ho
 
 ```sh
 west fwlaunch pack -d build/1.1.0 --sign-with release.pem --out test-board-1.1.0.fwlaunch
+# Or the ESP32-C3's and the ESP32-C6's builds of one version, in one bundle:
+west fwlaunch pack -d build/1.1.0 -d build/c6-1.1.0 --sign-with release.pem --out test-board-1.1.0.fwlaunch
 # With FWLAUNCH_DEVELOPER_UPLOAD_KEY in .env: an upload key.
 west fwlaunch upload test-board-1.1.0.fwlaunch --notes "What changed"
 ```

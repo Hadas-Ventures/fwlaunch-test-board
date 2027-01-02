@@ -287,7 +287,7 @@ void Main() {
       .max_retry_ms = 10'000,
   }));
   board.Start(factory->device_id);
-  StartNetwork(factory->time_server);
+  StartNetwork(factory->time_server.data());
   SetTestBoard(board);
 }
 

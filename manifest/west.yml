@@ -22,15 +22,22 @@ manifest:
           - mcuboot
           - cmsis_6
           - picolibc
+          - nanopb
           # Only for boards that use Thread, such as the ESP32-C6.
           - openthread
+
+    # The fwlaunch SDK is built on Pigweed, and uses the copy your project has.
+    - name: pigweed
+      url: https://github.com/google/pigweed
+      revision: 0930c2ecbfafb83cd678f449d78f27f4438336ea
+      path: third_party/modules/lib/pigweed
 
     # This product's code from fwlaunch.com: its commands, flags and events. Importing it brings
     # the fwlaunch SDK, at the version the code was made for. Git asks for an API key of the
     # product: see README.md. For your own product, use the address on its SDK page.
     - name: test_board-fwlaunch
       url: https://api.fwlaunch.com/git/b87e5dc6-8819-4a91-9564-b8d91f064550.git
-      revision: v9
+      revision: v10
       path: fwlaunch/test_board
       import:
         path-prefix: third_party

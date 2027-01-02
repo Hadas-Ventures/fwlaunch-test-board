@@ -2,6 +2,8 @@
 # or, for Thread: west build -b esp32c6_devkitc/esp32c6/hpcore --sysbuild app
 # See README.md for the rest.
 cmake_minimum_required(VERSION 3.25)
+# Sends PW_LOG lines to the platform. Only for a project with no Pigweed settings of its own.
+include("${CMAKE_CURRENT_LIST_DIR}/../third_party/modules/lib/fwlaunch/cmake/pigweed_defaults.cmake")
 # The fwlaunch SDK and this product's code come in as Zephyr modules, from manifest/west.yml.
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(test_board)
